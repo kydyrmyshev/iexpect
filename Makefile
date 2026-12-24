@@ -1,5 +1,6 @@
 # Запуск iexpect в Docker. Примеры:
 #   make test                         все тесты из tests/ (окружение local)
+#   make tests/users/login.yaml       один файл (или папка: make tests/users)
 #   make test ENV=staging             другое окружение из iexpect.yaml
 #   make test FILTER=client           только файлы, где в имени есть "client"
 #   make test API_URL=http://host.docker.internal:3000   свой адрес без правки конфига
@@ -23,10 +24,10 @@ RUN_FLAGS = -junit out/junit.xml \
 	$(if $(API_URL),-base-url $(API_URL)) \
 	$(ARGS)
 
-.PHONY: help image test validate shell gens ops version clean
+.PHONY: help image test validate shell gens ops version clean FORCE
 
 help:
-	@sed -n '1,8p' Makefile | sed 's/^# \{0,1\}//'
+	@sed -n '1,9p' Makefile | sed 's/^# \{0,1\}//'
 	@echo
 	@echo "Команды: image test validate shell gens ops version clean"
 
@@ -35,6 +36,13 @@ image:            ## собрать образ (после обновления 
 
 test:             ## прогнать tests/, отчёт JUnit -> out/junit.xml
 	$(RUN) run tests/ $(RUN_FLAGS)
+
+# Путь как цель: make tests/github.yaml, make tests/users — запускает только его.
+# Флаги те же: make tests/github.yaml ENV=staging V=0
+tests/%: FORCE
+	$(RUN) run $@ $(RUN_FLAGS)
+
+FORCE:
 
 validate:         ## проверить синтаксис тестов без запросов
 	$(RUN) validate tests/

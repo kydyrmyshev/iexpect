@@ -19,6 +19,8 @@ make test        # сразу работает: в tests/ лежит приме�
 | команда | что делает |
 |---|---|
 | `make test` | прогнать все `tests/`, отчёт JUnit в `out/junit.xml` |
+| `make tests/users/login.yaml` | один файл; путь дополняется по Tab |
+| `make tests/users` | все тесты из папки |
 | `make test ENV=staging` | окружение из `iexpect.yaml` |
 | `make test FILTER=client` | только файлы, где в имени есть `client` (можно glob: `client*`) |
 | `make test API_URL=http://host.docker.internal:3000` | другой адрес без правки конфига |
