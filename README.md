@@ -36,7 +36,7 @@ make test        # сразу работает: в tests/ лежат приме�
 
 ```makefile
 # новая версия — из https://hub.docker.com/r/xpat23/iexpect/tags
-IEXPECT_VERSION ?= v0.3.0
+IEXPECT_VERSION ?= v0.4.0
 ```
 
 ```bash
@@ -45,7 +45,7 @@ make version     # проверить, какая версия запущена
 ```
 
 Ваши файлы при этом не трогаются: обновляется только образ. Попробовать версию без правки Makefile:
-`make test IEXPECT_VERSION=v0.4.0`.
+`make test IEXPECT_VERSION=v0.5.0`.
 
 ## Команды
 
@@ -71,7 +71,7 @@ make version     # проверить, какая версия запущена
 Без make:
 
 ```bash
-IEXPECT_VERSION=v0.3.0 docker compose run --rm iexpect run tests/ -env staging -v
+IEXPECT_VERSION=v0.4.0 docker compose run --rm iexpect run tests/ -env staging -v
 ```
 
 Код выхода: `0` — всё прошло, `1` — есть упавшие тесты, `2` — ошибка конфига или синтаксиса. Подходит для CI как есть.
@@ -188,6 +188,76 @@ steps:
 - **`always: true`** работает для любых шагов, в том числе HTTP: удобно для уборки.
 - В `expect` exec-шага нет `status` и `headers`, у HTTP-шага нет `exitCode`.
 
+## База данных: проверка записей (`sql`)
+
+После API-вызова можно проверить, что в базе всё записалось как надо. Подключение описывается в `iexpect.yaml`
+(пока поддерживается PostgreSQL):
+
+```yaml
+databases:
+  main:
+    driver: postgres
+    dsn: postgres://app:${env.DB_PASSWORD}@host.docker.internal:5432/app?sslmode=disable
+envs:
+  staging:
+    databases:
+      main: { dsn: "postgres://app:${env.STAGING_DB_PASSWORD}@db.staging:5432/app" }
+```
+
+Шаг `sql` вместо `request` выполняет запрос. Результат проверяется через `expect.body` и сохраняется через `capture`
+так же, как ответ API. Документ результата: `{ "rows": [...], "count": N, "row": <первая строка или null> }`.
+
+```yaml
+steps:
+  - name: create user
+    request: { method: POST, path: /users, body: { email: "${email}" } }
+    expect: { status: 201 }
+    capture: { userId: data.id }
+
+  - name: user saved in DB
+    sql:
+      db: main                    # можно не писать, если база одна
+      query: SELECT id, email, status, balance, meta, created_at FROM users WHERE id = $1
+      args: ["${userId}"]         # параметры $1, $2… — без SQL-инъекций
+      # timeout: 5s               # по умолчанию — общий timeout
+    retry: { timeout: 10s, interval: 500ms }   # ждём, если запись асинхронная
+    expect:
+      body:
+        count: 1
+        row.email: ${email}
+        row.status: active
+        row.balance: 0            # NUMERIC приходит числом
+        row.meta.plan: free       # JSON/JSONB — объектом
+        row.created_at: { $regex: "^2\\d{3}-" }   # время — строкой RFC3339
+    capture: { createdAt: row.created_at }
+
+  - name: cleanup
+    always: true
+    sql: { query: "DELETE FROM users WHERE id = $1", args: ["${userId}"] }
+```
+
+- Значения из базы приводятся к типам, как в JSON: числа (в том числе NUMERIC) становятся числами, JSON/JSONB — объектами,
+  `timestamp` — строкой RFC3339, `date` — `2006-01-02`, NULL — `null`.
+- `args` подставляются как параметры запроса. `${...}` прямо в тексте `query` тоже работает, но без экранирования.
+- Можно и менять данные (подготовка, уборка): INSERT/UPDATE/DELETE. С `RETURNING` возвращённые строки доступны в `rows`.
+- Подключение открывается при первом sql-шаге и общее для всех файлов прогона.
+- Когда шаг падает, в отчёте видны `args:` и `result:`: что пришло из базы на самом деле.
+
+## Повтор шага (`retry`)
+
+Если запись или статус появляются не сразу (очереди, воркеры), шаг можно повторять, пока проверки не пройдут:
+
+```yaml
+- name: order is paid
+  request: { method: GET, path: "/orders/${orderId}" }
+  retry: { timeout: 30s, interval: 1s }    # interval по умолчанию 500ms
+  expect: { body: { data.status: paid } }
+```
+
+- Работает для любых шагов: `request`, `sql`, `exec`. `capture` берётся из успешной попытки.
+- Если за `timeout` проверки так и не прошли, в отчёте будет ошибка последней попытки и число попыток.
+- Для шагов, которые что-то создают (POST), retry повторит и сам запрос. Используйте его для проверок (GET, SELECT).
+
 ## Проверки (`expect.body`)
 
 Ключ — путь в ответе, значение — ожидание.
@@ -291,6 +361,10 @@ envs:
     baseUrl: https://staging.example.kg
     headers:
       Authorization: Bearer ${env.STAGING_TOKEN}
+databases:                     # для sql-шагов
+  main:
+    driver: postgres
+    dsn: postgres://app:${env.DB_PASSWORD}@host.docker.internal:5432/app?sslmode=disable
 ```
 
 ```bash

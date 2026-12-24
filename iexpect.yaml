@@ -10,6 +10,13 @@ headers:                         # добавляются во все запро
 vars:                            # доступны во всех тестах как ${tag}
   tag: autotest-${run.id}
 
+# Базы данных для sql-шагов (проверка записей после API-вызовов). Раскомментируйте и поправьте.
+# Пароль — в .env (DB_PASSWORD=...). База на этой же машине — через host.docker.internal.
+# databases:
+#   main:
+#     driver: postgres
+#     dsn: postgres://app:${env.DB_PASSWORD}@host.docker.internal:5432/app?sslmode=disable
+
 envs:
   # API запущено на этой же машине. Из контейнера localhost — это сам контейнер,
   # поэтому используется host.docker.internal. Поменяйте порт на свой.
@@ -21,3 +28,6 @@ envs:
     baseUrl: https://staging.example.kg
     headers:
       Authorization: Bearer ${env.STAGING_TOKEN}
+    # databases:                   # своя база для стенда (перекрывает общую по имени)
+    #   main:
+    #     dsn: postgres://app:${env.STAGING_DB_PASSWORD}@db.staging.example.kg:5432/app
