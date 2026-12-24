@@ -1,12 +1,27 @@
 # iexpect: тесты HTTP API на YAML в Docker
 
-Готовый комплект: бинарник, Docker-образ с Python, конфиг и папки для тестов и скриптов. Go не нужен, только Docker и make.
+Каркас для своих тестов. Сам iexpect — готовый Docker-образ
+[`xpat23/iexpect`](https://hub.docker.com/r/xpat23/iexpect/tags) (с Python для скриптов);
+здесь только ваши тесты, конфиг и пара файлов запуска. Нужны только Docker и make.
 
-## Быстрый старт
+## Как начать
+
+Это шаблон: скопируйте его один раз, дальше папка полностью ваша (можно хранить в своём git).
+
+- GitHub: **Use this template** → свой репозиторий, или
+- без GitHub-аккаунта:
+  ```bash
+  git clone https://github.com/kydyrmyshev/iexpect.git my-api-tests
+  cd my-api-tests && rm -rf .git && git init    # отвязать от шаблона
+  ```
+
+Потом:
 
 ```bash
 make test        # сразу работает: в tests/ лежат примеры на публичное API GitHub (нужен интернет)
 ```
+
+Первый запуск скачает образ и соберёт локальный (с пакетами из `requirements.txt`), это около минуты.
 
 Свои тесты:
 
@@ -14,6 +29,23 @@ make test        # сразу работает: в tests/ лежат приме�
 2. Положите файлы тестов в `tests/` (`.yaml` или `.json`), образцы — `tests/github.yaml` и `tests/python-script.yaml`.
    Скрипты подготовки данных — в `scripts/`, Python-пакеты для них — в `requirements.txt`.
 3. Запустите `make test`.
+
+## Обновление iexpect
+
+Поменяйте версию в начале `Makefile` и запустите тесты — новый образ скачается сам:
+
+```makefile
+# новая версия — из https://hub.docker.com/r/xpat23/iexpect/tags
+IEXPECT_VERSION ?= v0.3.0
+```
+
+```bash
+make test
+make version     # проверить, какая версия запущена
+```
+
+Ваши файлы при этом не трогаются: обновляется только образ. Попробовать версию без правки Makefile:
+`make test IEXPECT_VERSION=v0.4.0`.
 
 ## Команды
 
@@ -29,32 +61,33 @@ make test        # сразу работает: в tests/ лежат приме�
 | `make test ARGS="-seed 42"` | любые флаги iexpect |
 | `make validate` | проверить синтаксис тестов без запросов |
 | `make gens` / `make ops` | список генераторов данных / операторов проверки |
-| `make image` | пересобрать образ (после обновления `bin/` или `requirements.txt`) |
+| `make version` | версия iexpect |
+| `make pull` | заново скачать образ (нужно только для тега `latest`) |
 | `make shell` | shell внутри контейнера |
+| `make clean` | удалить отчёты и локальный образ |
+
+Локальный образ пересобирается сам после смены версии или `requirements.txt`.
 
 Без make:
 
 ```bash
-docker compose run --rm iexpect run tests/ -env staging -v
+IEXPECT_VERSION=v0.3.0 docker compose run --rm iexpect run tests/ -env staging -v
 ```
 
 Код выхода: `0` — всё прошло, `1` — есть упавшие тесты, `2` — ошибка конфига или синтаксиса. Подходит для CI как есть.
 
-Без Docker: `bin/iexpect run tests/ -v` (Linux x86-64; для ARM — `bin/iexpect-linux-arm64`).
-Адрес `host.docker.internal` с хоста не открывается, поэтому для локального API передайте его явно: `-base-url http://localhost:ПОРТ`.
-
 ## Структура
 
 ```
-bin/            бинарник iexpect (linux amd64/arm64), bin/iexpect — ссылка на amd64
-tests/          ваши тесты — всё отсюда запускает make test (github.yaml, python-script.yaml — примеры)
-scripts/        скрипты для exec-шагов (example.py — пример)
-requirements.txt Python-пакеты для скриптов (после правки — make image)
-out/            отчёты (junit.xml)
-iexpect.yaml    окружения, общие заголовки и переменные
-.env            секреты для ${env.ИМЯ} (скопируйте из .env.example)
-compose.yaml    контейнер iexpect
-Dockerfile      образ python:3.13-alpine с готовым бинарником
+tests/           ваши тесты — всё отсюда запускает make test (github.yaml, python-script.yaml — примеры)
+scripts/         скрипты для exec-шагов (example.py — пример)
+requirements.txt Python-пакеты для скриптов
+iexpect.yaml     окружения, общие заголовки и переменные
+.env             секреты для ${env.ИМЯ} (скопируйте из .env.example)
+out/             отчёты (junit.xml)
+Makefile         команды и версия iexpect (IEXPECT_VERSION)
+compose.yaml     контейнер iexpect
+Dockerfile       готовый образ xpat23/iexpect + пакеты из requirements.txt
 ```
 
 ## Адрес API из контейнера
@@ -70,10 +103,6 @@ cp .env.example .env     # STAGING_TOKEN=...
 ```
 
 Переменные из `.env` попадают в контейнер и доступны как `${env.STAGING_TOKEN}` в `iexpect.yaml` и тестах.
-
-## Обновление бинарника
-
-В исходном репозитории: `make dist` в `../iexpect-go`, затем `make image` здесь.
 
 ---
 

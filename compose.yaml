@@ -1,8 +1,14 @@
 services:
-  # Запуск тестов: docker compose run --rm iexpect run tests/
+  # Запуск тестов: make test (или docker compose run --rm iexpect run tests/)
   iexpect:
-    build: .
-    image: iexpect:local
+    build:
+      context: .
+      args:
+        IEXPECT_IMAGE: ${IEXPECT_IMAGE:-xpat23/iexpect}
+        IEXPECT_VERSION: ${IEXPECT_VERSION:-latest}
+    # Makefile задаёт имя с версией и хешем requirements.txt —
+    # после смены версии или пакетов образ пересоберётся сам.
+    image: ${IEXPECT_LOCAL_IMAGE:-iexpect-local:latest}
     working_dir: /work
     volumes:
       - ./:/work
