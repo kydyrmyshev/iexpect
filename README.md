@@ -18,7 +18,7 @@
 Потом:
 
 ```bash
-make test        # сразу работает: в tests/ лежат примеры на публичное API GitHub (нужен интернет)
+make test        # примеры на публичное API GitHub работают сразу (нужен интернет); database.yaml — после настройки базы
 ```
 
 Первый запуск скачает образ и соберёт локальный (с пакетами из `requirements.txt`), это около минуты.
@@ -26,7 +26,8 @@ make test        # сразу работает: в tests/ лежат приме�
 Свои тесты:
 
 1. В `iexpect.yaml` укажите адрес своего API (`envs.local.baseUrl`).
-2. Положите файлы тестов в `tests/` (`.yaml` или `.json`), образцы — `tests/github.yaml` и `tests/python-script.yaml`.
+2. Положите файлы тестов в `tests/` (`.yaml` или `.json`), образцы — `tests/github.yaml`, `tests/python-script.yaml`
+   и `tests/database.yaml` (API + проверка в PostgreSQL; работает после настройки `databases` в `iexpect.yaml`).
    Скрипты подготовки данных — в `scripts/`, Python-пакеты для них — в `requirements.txt`.
 3. Запустите `make test`.
 
@@ -79,7 +80,7 @@ IEXPECT_VERSION=v0.4.0 docker compose run --rm iexpect run tests/ -env staging -
 ## Структура
 
 ```
-tests/           ваши тесты — всё отсюда запускает make test (github.yaml, python-script.yaml — примеры)
+tests/           ваши тесты — всё отсюда запускает make test (github.yaml, python-script.yaml, database.yaml — примеры)
 scripts/         скрипты для exec-шагов (example.py — пример)
 requirements.txt Python-пакеты для скриптов
 iexpect.yaml     окружения, общие заголовки и переменные

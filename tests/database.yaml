@@ -1,0 +1,76 @@
+# Пример: API-вызов + проверка в базе (PostgreSQL). Шаблон — поправьте под своё API и схему.
+#
+# Чтобы заработал:
+#   1. В iexpect.yaml раскомментируйте блок databases и укажите свой dsn.
+#   2. В .env задайте DB_PASSWORD=...
+#   3. Поменяйте путь API, таблицу и колонки ниже на свои.
+# Пока база не настроена, этот файл падает с "no databases configured".
+# Запустить всё, кроме него: make test FILTER=github   (или удалите файл)
+#
+# Результат sql-шага: { "rows": [...], "count": N, "row": <первая строка или null> }
+name: User is saved to DB
+
+vars:
+  email: test+${run.id}@example.com      # уникально для каждого прогона
+  name: ${fake.fio(ru)}
+
+steps:
+  # Подготовка данных прямо в базе (можно и через exec-скрипт).
+  - name: no leftovers from previous runs
+    sql:
+      query: DELETE FROM users WHERE email LIKE 'test+%@example.com' AND created_at < now() - interval '1 day'
+
+  - name: create user via API
+    request:
+      method: POST
+      path: /users
+      body:
+        email: ${email}
+        name: ${name}
+    expect:
+      status: 201
+      body:
+        data.id: { $exists: true }
+    capture:
+      userId: data.id
+
+  # Проверка, что API записало в базу то, что нужно.
+  - name: user saved in DB
+    sql:
+      # db: main                          # имя из iexpect.yaml; можно не писать, если база одна
+      query: |
+        SELECT id, email, name, status, created_at
+        FROM users
+        WHERE id = $1
+      args: ["${userId}"]                 # параметры $1, $2… — без SQL-инъекций
+    # Если запись появляется асинхронно (очередь, воркер) — ждём до 10 секунд.
+    retry: { timeout: 10s, interval: 500ms }
+    expect:
+      body:
+        count: 1
+        row.email: ${email}
+        row.name: ${name}
+        row.status: { $oneOf: [new, active] }
+        row.created_at: { $regex: "^\\d{4}-\\d{2}-\\d{2}T" }   # время приходит строкой RFC3339
+    capture:
+      createdAt: row.created_at
+
+  # Связанные записи: например, событие в журнале аудита.
+  - name: audit event written
+    sql:
+      query: SELECT action, payload FROM audit_log WHERE user_id = $1 AND action = $2
+      args: ["${userId}", user.created]
+    retry: { timeout: 10s }
+    expect:
+      body:
+        count: 1
+        row.payload.email: ${email}                # JSON/JSONB-колонка приходит объектом
+        rows:
+          $each: { action: user.created }          # проверка для каждой строки
+
+  # Уборка: выполняется, даже если шаги выше упали.
+  - name: cleanup
+    always: true
+    sql:
+      query: DELETE FROM users WHERE email = $1
+      args: ["${email}"]
