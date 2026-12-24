@@ -1,0 +1,23 @@
+# Общий конфиг для всех тестов.
+# Окружение выбирается так: make test ENV=staging  (по умолчанию defaultEnv)
+defaultEnv: local
+timeout: 10s
+
+headers:                         # добавляются во все запросы
+  Accept: application/json
+  X-Request-Source: iexpect
+
+vars:                            # доступны во всех тестах как ${tag}
+  tag: autotest-${run.id}
+
+envs:
+  # API запущено на этой же машине. Из контейнера localhost — это сам контейнер,
+  # поэтому используется host.docker.internal. Поменяйте порт на свой.
+  local:
+    baseUrl: http://host.docker.internal:8080
+
+  # Пример удалённого стенда. Токен берётся из .env (STAGING_TOKEN=...).
+  staging:
+    baseUrl: https://staging.example.kg
+    headers:
+      Authorization: Bearer ${env.STAGING_TOKEN}

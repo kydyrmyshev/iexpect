@@ -1,0 +1,75 @@
+# Пример теста: публичное API GitHub — без токена, нужен интернет.
+# Скопируйте файл и поправьте под своё API (или удалите, когда появятся свои тесты).
+# Лимит без авторизации: 60 запросов в час с одного IP.
+# Полный URL в path перекрывает baseUrl, поэтому тест работает в любом окружении.
+name: GitHub public API
+
+vars:
+  gh: https://api.github.com
+  repo: golang/go
+
+steps:
+  - name: repository info
+    request:
+      method: GET
+      path: ${gh}/repos/${repo}
+      headers:
+        Accept: application/vnd.github+json
+        X-GitHub-Api-Version: "2022-11-28"
+    expect:
+      status: 200
+      maxTime: 5s
+      headers:
+        Content-Type: { $contains: application/json }
+        X-RateLimit-Limit: { $exists: true }
+      body:
+        full_name: ${repo}
+        private: false
+        id: { $type: integer }
+        stargazers_count: { $type: integer, $gt: 1000 }
+        default_branch: { $type: string, $len: { $gt: 0 } }
+        html_url: { $regex: "^https://github\\.com/" }
+        owner.type: Organization
+    capture:
+      owner: owner.login          # → ${owner} в следующих шагах
+
+  - name: owner organization
+    request: { method: GET, path: "${gh}/orgs/${owner}" }
+    expect:
+      status: 200
+      body:
+        login: ${owner}
+        public_repos: { $gt: 0 }
+
+  - name: organization repos list
+    request:
+      method: GET
+      path: ${gh}/orgs/${owner}/repos
+      query: { per_page: 5 }
+    expect:
+      status: 200
+      body:
+        $:
+          $count: 5
+          $each:
+            name: { $type: string }
+            full_name: { $regex: "^golang/" }
+            owner.login: ${owner}
+            private: false
+
+  - name: user profile
+    request: { method: GET, path: "${gh}/users/octocat" }
+    expect:
+      status: 200
+      body:
+        login: octocat
+        type: User
+        public_repos: { $type: integer }
+        site_admin: { $oneOf: [true, false] }
+
+  - name: missing repo is 404
+    request: { method: GET, path: "${gh}/repos/golang/no-such-repo-iexpect" }
+    expect:
+      status: 404
+      body:
+        message: Not Found

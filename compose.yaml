@@ -1,0 +1,16 @@
+services:
+  # Запуск тестов: docker compose run --rm iexpect run tests/
+  iexpect:
+    build: .
+    image: iexpect:local
+    working_dir: /work
+    volumes:
+      - ./:/work
+    env_file:
+      - path: .env          # токены и прочие ${env.X} для тестов
+        required: false
+    # Файлы в out/ создаются от вашего пользователя, а не от root.
+    user: "${UID:-1000}:${GID:-1000}"
+    # Доступ к API, запущенному на этой же машине: http://host.docker.internal:PORT
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
