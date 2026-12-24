@@ -1,0 +1,38 @@
+# Пример: Python-скрипт готовит данные, тест использует их в запросах.
+# Скрипт — scripts/example.py. Шаг exec вместо request запускает команду:
+# её stdout (JSON) проверяется через expect.body и сохраняется через capture.
+name: Python script prepares data
+
+steps:
+  - name: pick a repo (python)
+    exec:
+      cmd: [python3, scripts/example.py, pick-repo, golang]   # список — без shell
+      timeout: 30s
+    expect:
+      # exitCode: 0 проверяется по умолчанию
+      maxTime: 15s
+      body:
+        full_name: { $regex: "^golang/" }
+        run_id: { $type: string }
+    capture:
+      repo: full_name
+
+  - name: repo from script exists in API
+    request:
+      method: GET
+      path: https://api.github.com/repos/${repo}
+    expect:
+      status: 200
+      body:
+        full_name: ${repo}
+        owner.login: golang
+
+  # always: true — выполняется, даже если шаги выше упали (уборка тестовых данных).
+  - name: cleanup (python)
+    always: true
+    exec:
+      cmd: python3 scripts/example.py cleanup   # строка — через sh -c
+      stdin: { repo: "${repo}" }                # объект уходит в stdin как JSON
+    expect:
+      body:
+        cleaned: true

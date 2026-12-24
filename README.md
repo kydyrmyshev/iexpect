@@ -1,17 +1,18 @@
 # iexpect: тесты HTTP API на YAML в Docker
 
-Готовый комплект: бинарник, Docker-образ, конфиг и папка для тестов. Go не нужен, только Docker и make.
+Готовый комплект: бинарник, Docker-образ с Python, конфиг и папки для тестов и скриптов. Go не нужен, только Docker и make.
 
 ## Быстрый старт
 
 ```bash
-make test        # сразу работает: в tests/ лежит пример на публичное API GitHub (нужен интернет)
+make test        # сразу работает: в tests/ лежат примеры на публичное API GitHub (нужен интернет)
 ```
 
 Свои тесты:
 
 1. В `iexpect.yaml` укажите адрес своего API (`envs.local.baseUrl`).
-2. Положите файлы тестов в `tests/` (`.yaml` или `.json`), образец — `tests/github.yaml`.
+2. Положите файлы тестов в `tests/` (`.yaml` или `.json`), образцы — `tests/github.yaml` и `tests/python-script.yaml`.
+   Скрипты подготовки данных — в `scripts/`, Python-пакеты для них — в `requirements.txt`.
 3. Запустите `make test`.
 
 ## Команды
@@ -28,7 +29,7 @@ make test        # сразу работает: в tests/ лежит приме�
 | `make test ARGS="-seed 42"` | любые флаги iexpect |
 | `make validate` | проверить синтаксис тестов без запросов |
 | `make gens` / `make ops` | список генераторов данных / операторов проверки |
-| `make image` | пересобрать образ (после обновления `bin/`) |
+| `make image` | пересобрать образ (после обновления `bin/` или `requirements.txt`) |
 | `make shell` | shell внутри контейнера |
 
 Без make:
@@ -46,12 +47,14 @@ docker compose run --rm iexpect run tests/ -env staging -v
 
 ```
 bin/            бинарник iexpect (linux amd64/arm64), bin/iexpect — ссылка на amd64
-tests/          ваши тесты — всё отсюда запускает make test (github.yaml — пример)
+tests/          ваши тесты — всё отсюда запускает make test (github.yaml, python-script.yaml — примеры)
+scripts/        скрипты для exec-шагов (example.py — пример)
+requirements.txt Python-пакеты для скриптов (после правки — make image)
 out/            отчёты (junit.xml)
 iexpect.yaml    окружения, общие заголовки и переменные
 .env            секреты для ${env.ИМЯ} (скопируйте из .env.example)
 compose.yaml    контейнер iexpect
-Dockerfile      образ на alpine с готовым бинарником
+Dockerfile      образ python:3.13-alpine с готовым бинарником
 ```
 
 ## Адрес API из контейнера
@@ -113,6 +116,48 @@ steps:
 Тот же формат в JSON — файлы `.json`.
 
 Опечатки в ключах (`stauts`, `expct`) — ошибка загрузки, а не молча пропущенная проверка.
+
+## Скрипты: подготовка данных (`exec`)
+
+Шаг может вместо HTTP-запроса запустить команду, например Python-скрипт, который создаёт тестовые данные,
+получает токен или чистит базу. Всё, что скрипт печатает в **stdout как JSON**, проверяется через `expect.body`
+и сохраняется через `capture` так же, как тело HTTP-ответа.
+
+```yaml
+steps:
+  - name: create user in DB
+    exec:
+      cmd: [python3, scripts/create_user.py, --email, "${email}"]   # список — без shell
+      env: { DB_URL: "${env.DB_URL}" }      # доп. переменные окружения
+      stdin: { role: admin }                # объект -> JSON в stdin, строка — как есть
+      timeout: 30s                          # по умолчанию 60s
+      # dir: scripts                        # рабочая папка (по умолчанию — где запущен iexpect)
+    expect:
+      exitCode: 0                           # по умолчанию 0, можно не писать
+      maxTime: 5s
+      body:
+        id: { $type: integer }
+    capture:
+      userId: id                            # дальше — ${userId}
+
+  - name: login
+    request: { method: POST, path: /login, body: { email: "${email}" } }
+    expect: { status: 200 }
+
+  - name: delete user
+    always: true                            # выполнится, даже если шаги выше упали
+    exec:
+      cmd: python3 scripts/delete_user.py ${userId}   # строка — через sh -c
+```
+
+- **`cmd` списком** передаёт аргументы как есть, без shell: значения с пробелами, кавычками и `$` безопасны.
+  **Строкой** выполняется через `sh -c` (можно `|`, `&&`, `>`), но подставленные `${...}` попадают в shell без экранирования.
+- **Код выхода** не 0 (или не равен `expect.exitCode`) — шаг упал. Когда шаг падает, в отчёте видны stdout и stderr скрипта:
+  отладочные сообщения пишите в stderr.
+- **Окружение скрипта:** переменные процесса (в Docker — из `.env`) плюс `IEXPECT_BASE_URL`, `IEXPECT_RUN_ID`, `IEXPECT_SEED` и `exec.env`.
+- **Таймаут** убивает скрипт вместе с его дочерними процессами.
+- **`always: true`** работает для любых шагов, в том числе HTTP: удобно для уборки.
+- В `expect` exec-шага нет `status` и `headers`, у HTTP-шага нет `exitCode`.
 
 ## Проверки (`expect.body`)
 

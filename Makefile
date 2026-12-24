@@ -31,7 +31,7 @@ help:
 	@echo
 	@echo "Команды: image test validate shell gens ops version clean"
 
-image:            ## собрать образ (после обновления бинарников в bin/)
+image:            ## собрать образ (после обновления bin/ или requirements.txt)
 	$(DC) build
 
 test:             ## прогнать tests/, отчёт JUnit -> out/junit.xml

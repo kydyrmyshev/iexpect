@@ -1,0 +1,2 @@
+# Python-пакеты для скриптов из scripts/. После изменения: make image
+# requests==2.32.3
