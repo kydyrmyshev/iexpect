@@ -1,6 +1,6 @@
 # Версия iexpect. Обновление — поменять здесь и запустить make test.
 # Список версий: https://hub.docker.com/r/xpat23/iexpect/tags
-IEXPECT_VERSION ?= v0.4.0
+IEXPECT_VERSION ?= v0.4.1
 IEXPECT_IMAGE   ?= xpat23/iexpect
 
 # Запуск iexpect в Docker. Примеры:

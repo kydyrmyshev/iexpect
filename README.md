@@ -37,7 +37,7 @@ make test        # примеры на публичное API GitHub работ�
 
 ```makefile
 # новая версия — из https://hub.docker.com/r/xpat23/iexpect/tags
-IEXPECT_VERSION ?= v0.4.0
+IEXPECT_VERSION ?= v0.4.1
 ```
 
 ```bash
@@ -72,7 +72,7 @@ make version     # проверить, какая версия запущена
 Без make:
 
 ```bash
-IEXPECT_VERSION=v0.4.0 docker compose run --rm iexpect run tests/ -env staging -v
+IEXPECT_VERSION=v0.4.1 docker compose run --rm iexpect run tests/ -env staging -v
 ```
 
 Код выхода: `0` — всё прошло, `1` — есть упавшие тесты, `2` — ошибка конфига или синтаксиса. Подходит для CI как есть.
