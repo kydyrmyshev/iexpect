@@ -47,7 +47,7 @@ Change the version at the top of `Makefile` and run the tests; the new image is 
 
 ```makefile
 # new version: see https://hub.docker.com/r/xpat23/iexpect/tags
-IEXPECT_VERSION ?= v0.5.0
+IEXPECT_VERSION ?= v0.6.0
 ```
 
 ```bash
@@ -56,7 +56,7 @@ make version     # check which version is running
 ```
 
 Your files are not touched: only the image is updated. To try a version without editing the Makefile:
-`make test IEXPECT_VERSION=v0.5.0`. What changed in each version: [table in iexpect-go](https://github.com/kydyrmyshev/iexpect-go#версии).
+`make test IEXPECT_VERSION=v0.6.0`. What changed in each version: [table in iexpect-go](https://github.com/kydyrmyshev/iexpect-go#версии).
 
 ## Commands
 
@@ -82,7 +82,7 @@ The local image is rebuilt automatically when the version or `requirements.txt` 
 Without make:
 
 ```bash
-IEXPECT_VERSION=v0.5.0 docker compose run --rm iexpect run tests/ -env staging -v
+IEXPECT_VERSION=v0.6.0 docker compose run --rm iexpect run tests/ -env staging -v
 ```
 
 Exit code: `0` all passed, `1` some tests failed, `2` config or syntax error. Works in CI as is.
@@ -157,7 +157,81 @@ steps:
 
 The same format works in JSON: `.json` files.
 
+Files and folders whose names start with `_` are skipped when folders are scanned: they are building blocks for [`use`](#reusing-tests-use).
+
 Typos in keys (`stauts`, `expct`) are a load error, not a silently skipped check.
+
+## Reusing tests (`use`)
+
+Any test file can be included as a whole, as a step of another test. A post needs a user, publishing needs a post:
+each file describes only its own part and includes the rest.
+
+```yaml
+# tests/users/create.yaml: a regular test
+name: Create user
+vars:
+  name: ${fake.fio(ru)}
+  email: ${fake.email}
+steps:
+  - name: create
+    request: { method: POST, path: /users, body: { name: "${name}", email: "${email}" } }
+    expect: { status: 201 }
+    capture: { userId: data.id }
+  - name: delete
+    always: true
+    request: { method: DELETE, path: "/users/${userId}" }
+```
+
+```yaml
+# tests/posts/create.yaml
+name: Create post
+vars: { title: My first post }
+steps:
+  - use: ../users/create.yaml          # ${userId} is available from here on
+  - name: create
+    request: { method: POST, path: /posts, body: { userId: "${userId}", title: "${title}" } }
+    expect: { status: 201 }
+    capture: { postId: data.id }
+```
+
+```yaml
+# tests/posts/publish.yaml
+name: Publish post
+steps:
+  - use: create.yaml                   # creates a user and a post: ${userId}, ${postId}
+    with: { title: Breaking news }     # optional: overrides vars of the included file
+  - name: publish
+    request: { method: POST, path: "/posts/${postId}/publish" }
+    expect: { status: 200 }
+```
+
+- **The path** is relative to the folder of the file that contains `use`; `${...}` is not allowed in it.
+- **The whole file runs**, checks included. If it fails, the remaining steps of the test are skipped. Its steps appear in the
+  report as `Create post › Create user › create`. Every include creates its own data, so tests don't depend on each other.
+- **Available after `use`:** everything the file saved with `capture` (except in `always` steps), including values from its own `use` steps.
+  With `capture` on the `use` step itself, only the listed names are available; any variable of the file can be taken, `vars` included.
+  This is how to include one file twice:
+
+  ```yaml
+  - use: ../users/create.yaml
+  - name: second user
+    use: ../users/create.yaml
+    capture: { secondUserId: userId, secondUserEmail: email }
+  ```
+- **Variables are isolated:** the included file sees the config, its own `vars` and `with`, but not the variables of the test; pass those through `with`.
+  A `with` key missing from the file's `vars` and `params` is a load error.
+- **Cleanup:** `always` steps of an included file run at the very end of the test, even if it failed;
+  the last file included is cleaned up first. Until then the data can be used.
+- **Building blocks:** an included file also runs as a test of its own. To avoid that, start the file or folder name with `_`
+  (`_shared/user.yaml`). List required parameters in `params`:
+
+  ```yaml
+  # tests/_shared/post.yaml
+  params: [userId]                   # use without with.userId is a load error
+  vars: { title: My first post }
+  steps: [...]
+  ```
+- A `use` step may only contain `name`, `use`, `with`, `capture`, `always`.
 
 ## Scripts: preparing data (`exec`)
 

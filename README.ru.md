@@ -47,7 +47,7 @@ make test        # примеры на публичное API GitHub работ�
 
 ```makefile
 # новая версия — из https://hub.docker.com/r/xpat23/iexpect/tags
-IEXPECT_VERSION ?= v0.5.0
+IEXPECT_VERSION ?= v0.6.0
 ```
 
 ```bash
@@ -56,7 +56,7 @@ make version     # проверить, какая версия запущена
 ```
 
 Ваши файлы при этом не трогаются: обновляется только образ. Попробовать версию без правки Makefile:
-`make test IEXPECT_VERSION=v0.5.0`. Что изменилось в версиях — [таблица в iexpect-go](https://github.com/kydyrmyshev/iexpect-go#версии).
+`make test IEXPECT_VERSION=v0.6.0`. Что изменилось в версиях — [таблица в iexpect-go](https://github.com/kydyrmyshev/iexpect-go#версии).
 
 ## Команды
 
@@ -82,7 +82,7 @@ make version     # проверить, какая версия запущена
 Без make:
 
 ```bash
-IEXPECT_VERSION=v0.5.0 docker compose run --rm iexpect run tests/ -env staging -v
+IEXPECT_VERSION=v0.6.0 docker compose run --rm iexpect run tests/ -env staging -v
 ```
 
 Код выхода: `0` — всё прошло, `1` — есть упавшие тесты, `2` — ошибка конфига или синтаксиса. Подходит для CI как есть.
@@ -157,7 +157,81 @@ steps:
 
 Тот же формат в JSON — файлы `.json`.
 
+Имена файлов и папок на `_` при обходе папок пропускаются: это заготовки для [`use`](#переиспользование-тестов-use).
+
 Опечатки в ключах (`stauts`, `expct`) — ошибка загрузки, а не молча пропущенная проверка.
+
+## Переиспользование тестов (`use`)
+
+Любой тестовый файл можно целиком подключить как шаг другого теста. Для поста нужен пользователь, для публикации
+нужен пост: каждый файл описывает только своё, а остальное подключает.
+
+```yaml
+# tests/users/create.yaml — обычный тест
+name: Create user
+vars:
+  name: ${fake.fio(ru)}
+  email: ${fake.email}
+steps:
+  - name: create
+    request: { method: POST, path: /users, body: { name: "${name}", email: "${email}" } }
+    expect: { status: 201 }
+    capture: { userId: data.id }
+  - name: delete
+    always: true
+    request: { method: DELETE, path: "/users/${userId}" }
+```
+
+```yaml
+# tests/posts/create.yaml
+name: Create post
+vars: { title: My first post }
+steps:
+  - use: ../users/create.yaml          # дальше доступен ${userId}
+  - name: create
+    request: { method: POST, path: /posts, body: { userId: "${userId}", title: "${title}" } }
+    expect: { status: 201 }
+    capture: { postId: data.id }
+```
+
+```yaml
+# tests/posts/publish.yaml
+name: Publish post
+steps:
+  - use: create.yaml                   # создаст пользователя и пост: ${userId}, ${postId}
+    with: { title: Breaking news }     # необязательно: перекрывает vars подключённого файла
+  - name: publish
+    request: { method: POST, path: "/posts/${postId}/publish" }
+    expect: { status: 200 }
+```
+
+- **Путь** — от папки файла, в котором написан `use`; `${...}` в нём нельзя.
+- **Файл выполняется целиком**, с проверками. Если он упал, остальные шаги теста пропускаются. В отчёте его шаги видны как
+  `Create post › Create user › create`. Каждое подключение создаёт свои данные, тесты друг от друга не зависят.
+- **Что доступно после `use`:** всё, что файл сохранил через `capture` (кроме `always`-шагов), в том числе из его собственных `use`.
+  Если указать `capture` в самом `use`-шаге, будет доступно только перечисленное; брать можно любые переменные файла, включая `vars`.
+  Так один файл подключают дважды:
+
+  ```yaml
+  - use: ../users/create.yaml
+  - name: second user
+    use: ../users/create.yaml
+    capture: { secondUserId: userId, secondUserEmail: email }
+  ```
+- **Переменные изолированы:** подключённый файл видит конфиг, свои `vars` и `with`, но не переменные теста — их передают через `with`.
+  Ключ `with`, которого нет в `vars` или `params` файла, — ошибка загрузки.
+- **Уборка:** `always`-шаги подключённого файла выполняются в самом конце теста, даже если он упал;
+  последним подключён — первым убран. До этого момента данные можно использовать.
+- **Заготовки:** подключаемый файл запускается и как самостоятельный тест. Если это не нужно, назовите файл или папку с `_`
+  (`_shared/user.yaml`). Обязательные параметры перечисляются в `params`:
+
+  ```yaml
+  # tests/_shared/post.yaml
+  params: [userId]                   # use без with.userId — ошибка загрузки
+  vars: { title: My first post }
+  steps: [...]
+  ```
+- В `use`-шаге можно писать только `name`, `use`, `with`, `capture`, `always`.
 
 ## Скрипты: подготовка данных (`exec`)
 
