@@ -42,7 +42,7 @@ steps:
         SELECT id, email, name, status, created_at
         FROM users
         WHERE id = $1
-      args: ["${userId}"]                 # параметры $1, $2… — без SQL-инъекций
+      args: ["${userId}"]                 # параметры $1, $2… (в MySQL — ?, в MS SQL — @p1, @p2)
     # Если запись появляется асинхронно (очередь, воркер) — ждём до 10 секунд.
     retry: { timeout: 10s, interval: 500ms }
     expect:

@@ -6,7 +6,7 @@ A starter kit for your own tests. iexpect itself is a ready-made Docker image
 [`xpat23/iexpect`](https://hub.docker.com/r/xpat23/iexpect/tags) (linux/amd64 + arm64, with Python for scripts);
 this repository holds only your tests, the config and a couple of launch files. All you need is Docker and make.
 
-Features: HTTP requests with response checks, data-preparation scripts (`exec`), PostgreSQL record checks (`sql`),
+Features: HTTP requests with response checks, data-preparation scripts (`exec`), database record checks (`sql`: PostgreSQL, MySQL/MariaDB, MS SQL Server),
 retrying a step until it passes (`retry`), test data generators, parallel runs, JUnit report for CI.
 Source code and version history: [kydyrmyshev/iexpect-go](https://github.com/kydyrmyshev/iexpect-go#версии).
 
@@ -46,7 +46,7 @@ Change the version at the top of `Makefile` and run the tests; the new image is 
 
 ```makefile
 # new version: see https://hub.docker.com/r/xpat23/iexpect/tags
-IEXPECT_VERSION ?= v0.4.1
+IEXPECT_VERSION ?= v0.5.0
 ```
 
 ```bash
@@ -81,7 +81,7 @@ The local image is rebuilt automatically when the version or `requirements.txt` 
 Without make:
 
 ```bash
-IEXPECT_VERSION=v0.4.1 docker compose run --rm iexpect run tests/ -env staging -v
+IEXPECT_VERSION=v0.5.0 docker compose run --rm iexpect run tests/ -env staging -v
 ```
 
 Exit code: `0` all passed, `1` some tests failed, `2` config or syntax error. Works in CI as is.
@@ -203,7 +203,7 @@ steps:
 ## Database: checking records (`sql`)
 
 After an API call you can check that the database holds exactly what it should. The connection is described in `iexpect.yaml`
-(PostgreSQL is supported for now):
+(PostgreSQL, MySQL/MariaDB and MS SQL Server are supported):
 
 ```yaml
 databases:
@@ -215,6 +215,12 @@ envs:
     databases:
       main: { dsn: "postgres://app:${env.STAGING_DB_PASSWORD}@db.staging:5432/app" }
 ```
+
+| database | `driver` | `dsn` | parameters in `query` |
+|---|---|---|---|
+| PostgreSQL | `postgres` (default) | `postgres://user:pass@host:5432/app?sslmode=disable` | `$1`, `$2` |
+| MySQL, MariaDB | `mysql` | `user:pass@tcp(host:3306)/app` | `?`, `?` |
+| MS SQL Server | `mssql` | `sqlserver://user:pass@host:1433?database=app` | `@p1`, `@p2` |
 
 An `sql` step runs a query instead of a `request`. The result is checked with `expect.body` and saved with `capture`,
 just like an API response. Result document: `{ "rows": [...], "count": N, "row": <first row or null> }`.
@@ -230,7 +236,7 @@ steps:
     sql:
       db: main                    # can be omitted if there is only one database
       query: SELECT id, email, status, balance, meta, created_at FROM users WHERE id = $1
-      args: ["${userId}"]         # parameters $1, $2…: no SQL injection
+      args: ["${userId}"]         # query parameters (syntax depends on the database, see the table): no SQL injection
       # timeout: 5s               # default: the general timeout
     retry: { timeout: 10s, interval: 500ms }   # wait if the write is asynchronous
     expect:
@@ -252,6 +258,14 @@ steps:
   `timestamp` becomes an RFC3339 string, `date` becomes `2006-01-02`, NULL becomes `null`.
 - `args` are passed as query parameters. `${...}` directly inside `query` also works, but without escaping.
 - You can modify data too (setup, cleanup): INSERT/UPDATE/DELETE. With `RETURNING`, the returned rows are available in `rows`.
+- If `query` holds several statements separated by `;`, `rows` gets the first result that has columns, and an error in any statement fails the step.
+- **MySQL:** `BOOLEAN` is a `TINYINT`, so it comes back as `1`/`0`. There is no `RETURNING`; to get the id of a new row,
+  add `?multiStatements=true&interpolateParams=true` to the `dsn` and write `INSERT …; SELECT LAST_INSERT_ID() AS id` as one
+  query (a separate step will not do: it may use another connection).
+- **MariaDB:** same driver (`mysql`), but `JSON` comes back as a string: in MariaDB it is an alias for `LONGTEXT`.
+- **MS SQL:** instead of `RETURNING`, use `INSERT … OUTPUT inserted.id VALUES …`. `BIT` comes back as `true`/`false`,
+  `UNIQUEIDENTIFIER` as a lowercase string, JSON stored in `NVARCHAR` as a string. Name computed columns:
+  `COUNT(*) AS n`. If the server has a self-signed certificate, add `&TrustServerCertificate=true` to the `dsn`.
 - The connection is opened on the first sql step and shared by all files of the run.
 - When a step fails, the report shows `args:` and `result:`: what actually came back from the database.
 
@@ -375,7 +389,7 @@ envs:
       Authorization: Bearer ${env.STAGING_TOKEN}
 databases:                     # for sql steps
   main:
-    driver: postgres
+    driver: postgres           # or mysql, mssql
     dsn: postgres://app:${env.DB_PASSWORD}@host.docker.internal:5432/app?sslmode=disable
 ```
 

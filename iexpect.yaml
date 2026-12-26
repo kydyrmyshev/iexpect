@@ -16,6 +16,8 @@ vars:                            # доступны во всех тестах �
 #   main:
 #     driver: postgres
 #     dsn: postgres://app:${env.DB_PASSWORD}@host.docker.internal:5432/app?sslmode=disable
+#     # MySQL/MariaDB: driver: mysql, dsn: app:${env.DB_PASSWORD}@tcp(host.docker.internal:3306)/app
+#     # MS SQL Server: driver: mssql, dsn: sqlserver://app:${env.DB_PASSWORD}@host.docker.internal:1433?database=app
 
 envs:
   # API запущено на этой же машине. Из контейнера localhost — это сам контейнер,

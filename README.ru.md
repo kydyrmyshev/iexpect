@@ -6,7 +6,7 @@
 [`xpat23/iexpect`](https://hub.docker.com/r/xpat23/iexpect/tags) (linux/amd64 + arm64, с Python для скриптов);
 здесь только ваши тесты, конфиг и пара файлов запуска. Нужны только Docker и make.
 
-Что умеет: HTTP-запросы с проверками ответа, скрипты подготовки данных (`exec`), проверка записей в PostgreSQL (`sql`),
+Что умеет: HTTP-запросы с проверками ответа, скрипты подготовки данных (`exec`), проверка записей в базе (`sql`: PostgreSQL, MySQL/MariaDB, MS SQL Server),
 повтор шага до успеха (`retry`), генераторы тестовых данных, параллельный запуск, отчёт JUnit для CI.
 Исходники и история версий — [kydyrmyshev/iexpect-go](https://github.com/kydyrmyshev/iexpect-go#версии).
 
@@ -46,7 +46,7 @@ make test        # примеры на публичное API GitHub работ�
 
 ```makefile
 # новая версия — из https://hub.docker.com/r/xpat23/iexpect/tags
-IEXPECT_VERSION ?= v0.4.1
+IEXPECT_VERSION ?= v0.5.0
 ```
 
 ```bash
@@ -81,7 +81,7 @@ make version     # проверить, какая версия запущена
 Без make:
 
 ```bash
-IEXPECT_VERSION=v0.4.1 docker compose run --rm iexpect run tests/ -env staging -v
+IEXPECT_VERSION=v0.5.0 docker compose run --rm iexpect run tests/ -env staging -v
 ```
 
 Код выхода: `0` — всё прошло, `1` — есть упавшие тесты, `2` — ошибка конфига или синтаксиса. Подходит для CI как есть.
@@ -203,7 +203,7 @@ steps:
 ## База данных: проверка записей (`sql`)
 
 После API-вызова можно проверить, что в базе всё записалось как надо. Подключение описывается в `iexpect.yaml`
-(пока поддерживается PostgreSQL):
+(поддерживаются PostgreSQL, MySQL/MariaDB и MS SQL Server):
 
 ```yaml
 databases:
@@ -215,6 +215,12 @@ envs:
     databases:
       main: { dsn: "postgres://app:${env.STAGING_DB_PASSWORD}@db.staging:5432/app" }
 ```
+
+| база | `driver` | `dsn` | параметры в `query` |
+|---|---|---|---|
+| PostgreSQL | `postgres` (по умолчанию) | `postgres://user:pass@host:5432/app?sslmode=disable` | `$1`, `$2` |
+| MySQL, MariaDB | `mysql` | `user:pass@tcp(host:3306)/app` | `?`, `?` |
+| MS SQL Server | `mssql` | `sqlserver://user:pass@host:1433?database=app` | `@p1`, `@p2` |
 
 Шаг `sql` вместо `request` выполняет запрос. Результат проверяется через `expect.body` и сохраняется через `capture`
 так же, как ответ API. Документ результата: `{ "rows": [...], "count": N, "row": <первая строка или null> }`.
@@ -230,7 +236,7 @@ steps:
     sql:
       db: main                    # можно не писать, если база одна
       query: SELECT id, email, status, balance, meta, created_at FROM users WHERE id = $1
-      args: ["${userId}"]         # параметры $1, $2… — без SQL-инъекций
+      args: ["${userId}"]         # параметры запроса (вид зависит от базы, см. таблицу) — без SQL-инъекций
       # timeout: 5s               # по умолчанию — общий timeout
     retry: { timeout: 10s, interval: 500ms }   # ждём, если запись асинхронная
     expect:
@@ -252,6 +258,14 @@ steps:
   `timestamp` — строкой RFC3339, `date` — `2006-01-02`, NULL — `null`.
 - `args` подставляются как параметры запроса. `${...}` прямо в тексте `query` тоже работает, но без экранирования.
 - Можно и менять данные (подготовка, уборка): INSERT/UPDATE/DELETE. С `RETURNING` возвращённые строки доступны в `rows`.
+- Если в `query` несколько команд через `;`, в `rows` попадает первый результат с колонками, а ошибка любой команды роняет шаг.
+- **MySQL:** `BOOLEAN` — это `TINYINT`, поэтому приходит числом `1`/`0`. `RETURNING` нет; чтобы получить id новой строки,
+  добавьте в `dsn` `?multiStatements=true&interpolateParams=true` и пишите `INSERT …; SELECT LAST_INSERT_ID() AS id` одним
+  запросом (в отдельном шаге нельзя: он может попасть в другое соединение).
+- **MariaDB:** драйвер тот же (`mysql`), но `JSON` приходит строкой: в MariaDB это псевдоним `LONGTEXT`.
+- **MS SQL:** вместо `RETURNING` — `INSERT … OUTPUT inserted.id VALUES …`. `BIT` приходит как `true`/`false`,
+  `UNIQUEIDENTIFIER` — строкой в нижнем регистре, JSON из `NVARCHAR` — строкой. Колонкам-выражениям давайте имя:
+  `COUNT(*) AS n`. Если у сервера самоподписанный сертификат, добавьте в `dsn` `&TrustServerCertificate=true`.
 - Подключение открывается при первом sql-шаге и общее для всех файлов прогона.
 - Когда шаг падает, в отчёте видны `args:` и `result:`: что пришло из базы на самом деле.
 
@@ -375,7 +389,7 @@ envs:
       Authorization: Bearer ${env.STAGING_TOKEN}
 databases:                     # для sql-шагов
   main:
-    driver: postgres
+    driver: postgres           # или mysql, mssql
     dsn: postgres://app:${env.DB_PASSWORD}@host.docker.internal:5432/app?sslmode=disable
 ```
 
