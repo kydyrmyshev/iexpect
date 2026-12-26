@@ -37,6 +37,7 @@ make test        # примеры на публичное API GitHub работ�
 1. В `iexpect.yaml` укажите адрес своего API (`envs.local.baseUrl`).
 2. Положите файлы тестов в `tests/` (`.yaml` или `.json`), образцы — `tests/github.yaml`, `tests/python-script.yaml`
    и `tests/database.yaml` (API + проверка в PostgreSQL; работает после настройки `databases` в `iexpect.yaml`).
+   Для MySQL/MariaDB и MS SQL скопируйте вместо него `examples/database.mysql.yaml` или `examples/database.mssql.yaml`.
    Скрипты подготовки данных — в `scripts/`, Python-пакеты для них — в `requirements.txt`.
 3. Запустите `make test`.
 

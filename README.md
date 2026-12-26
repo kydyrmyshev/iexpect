@@ -37,6 +37,7 @@ Your own tests:
 1. Set your API address in `iexpect.yaml` (`envs.local.baseUrl`).
 2. Put test files into `tests/` (`.yaml` or `.json`). Examples: `tests/github.yaml`, `tests/python-script.yaml`
    and `tests/database.yaml` (API + PostgreSQL check; works once `databases` is configured in `iexpect.yaml`).
+   For MySQL/MariaDB or MS SQL, replace it with `examples/database.mysql.yaml` or `examples/database.mssql.yaml`.
    Data-preparation scripts go into `scripts/`, their Python packages into `requirements.txt`.
 3. Run `make test`.
 

@@ -1,5 +1,7 @@
 # Пример: API-вызов + проверка в базе (PostgreSQL). Шаблон — поправьте под своё API и схему.
 #
+# Для MySQL и MS SQL — examples/database.mysql.yaml и examples/database.mssql.yaml.
+#
 # Чтобы заработал:
 #   1. В iexpect.yaml раскомментируйте блок databases и укажите свой dsn.
 #   2. В .env задайте DB_PASSWORD=...
