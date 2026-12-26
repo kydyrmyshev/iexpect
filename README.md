@@ -7,8 +7,31 @@ A starter kit for your own tests. iexpect itself is a ready-made Docker image
 this repository holds only your tests, the config and a couple of launch files. All you need is Docker and make.
 
 Features: HTTP requests with response checks, data-preparation scripts (`exec`), database record checks (`sql`: PostgreSQL, MySQL/MariaDB, MS SQL Server),
-retrying a step until it passes (`retry`), test data generators, parallel runs, JUnit report for CI.
+retrying a step until it passes (`retry`), [reusing whole test files](#reusing-tests-use) (`use`), test data generators, parallel runs, JUnit report for CI.
 Source code and version history: [kydyrmyshev/iexpect-go](https://github.com/kydyrmyshev/iexpect-go#версии).
+
+## Contents
+
+**Setup and running**
+
+- [Getting started](#getting-started)
+- [Updating iexpect](#updating-iexpect)
+- [Commands](#commands)
+- [Layout](#layout)
+- [Reaching your API and database from the container](#reaching-your-api-and-database-from-the-container)
+- [Secrets](#secrets)
+
+**Writing tests**
+
+- [Test file](#test-file)
+- [Reusing tests (`use`)](#reusing-tests-use)
+- [Scripts: preparing data (`exec`)](#scripts-preparing-data-exec)
+- [Database: checking records (`sql`)](#database-checking-records-sql)
+- [Retrying a step (`retry`)](#retrying-a-step-retry)
+- [Checks (`expect.body`)](#checks-expectbody)
+- [Variables](#variables)
+- [Test data generators](#test-data-generators)
+- [Config `iexpect.yaml`](#config-iexpectyaml)
 
 ## Getting started
 
